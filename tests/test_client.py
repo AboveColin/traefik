@@ -290,6 +290,50 @@ class TestAddressHandling:
         header = api.requests[-1].headers.get("Authorization", "")
         assert header == "Basic " + b64encode(b"u:").decode()
 
+    @pytest.mark.parametrize(
+        ("username", "password", "header"),
+        [
+            ("jos", "with:colons", "Basic am9zOndpdGg6Y29sb25z"),
+            ("jos", "caf\u00e9 \u20ac", "Basic am9zOmNhZsOpIOKCrA=="),
+        ],
+    )
+    async def test_a_password_can_have_colons_and_accents(
+        self,
+        api: FakeTraefik,
+        session: aiohttp.ClientSession,
+        username: str,
+        password: str,
+        header: str,
+    ) -> None:
+        api.json(VERSION, {"Version": "3.7.10"})
+        client = TraefikClient(api.url, username=username, password=password, session=session)
+        await client.get_version()
+        assert api.requests[-1].headers["Authorization"] == header
+
+    def test_a_username_with_a_colon_is_refused(self) -> None:
+        # The server would read the part after the colon as the password.
+        with pytest.raises(ValueError, match="colon"):
+            TraefikClient("http://traefik.example", username="a:b", password="p")
+
+    async def test_the_login_does_not_follow_a_redirect_to_another_server(
+        self, api: FakeTraefik, session: aiohttp.ClientSession
+    ) -> None:
+        other = FakeTraefik()
+        runner = web.AppRunner(other.app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        try:
+            other.json(VERSION, {"Version": "3.7.10"})
+            target = f"http://127.0.0.1:{runner.addresses[0][1]}{VERSION}"
+            api.handle(VERSION, lambda _r: web.Response(status=302, headers={"Location": target}))
+            client = TraefikClient(api.url, username="u", password="p", session=session)
+            await client.get_version()
+            assert "Authorization" in api.requests[-1].headers
+            assert "Authorization" not in other.requests[-1].headers
+        finally:
+            await runner.cleanup()
+
     async def test_json_is_asked_for_by_the_accept_header(
         self, client: TraefikClient, api: FakeTraefik
     ) -> None:

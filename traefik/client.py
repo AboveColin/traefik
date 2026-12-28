@@ -32,8 +32,15 @@ __all__ = ["TraefikClient"]
 
 
 def _basic_auth(username: str, password: str) -> dict[str, str]:
-    """Return the login header. aiohttp 4 drops ``BasicAuth``, which made it before."""
-    login = b64encode(f"{username}:{password}".encode("latin-1")).decode("ascii")
+    """Return the login header.
+
+    In UTF-8, because Traefik compares it with a password file that is in UTF-8.
+    ``aiohttp.BasicAuth`` uses Latin-1, and Traefik refuses a letter with an
+    accent in that.
+    """
+    if ":" in username:
+        raise ValueError("A username cannot have a colon in it (RFC 7617, section 2)")
+    login = b64encode(f"{username}:{password}".encode()).decode("ascii")
     return {"Authorization": f"Basic {login}"}
 
 

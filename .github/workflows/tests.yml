@@ -31,3 +31,20 @@ jobs:
 
       - name: Run the tests
         run: pytest -q --cov=traefik --cov-report=term-missing
+
+  real-traefik:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - run: pip install -e '.[test]'
+
+      - name: Take Traefik from its official image
+        run: docker cp "$(docker create traefik:v3)":/usr/local/bin/traefik ./traefik-binary
+
+      - name: Run the tests against it
+        run: TRAEFIK_BINARY="$PWD/traefik-binary" pytest -q tests/integration
