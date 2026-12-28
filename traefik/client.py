@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import socket
+from base64 import b64encode
 from types import TracebackType
 from typing import Any, Self
 
@@ -29,6 +29,19 @@ from .metrics import parse_metrics
 from .models import EntryPoint, Metrics, Overview, Router, ServerInfo, Service
 
 __all__ = ["TraefikClient"]
+
+
+def _basic_auth(username: str, password: str) -> dict[str, str]:
+    """Return the login header.
+
+    In UTF-8, because Traefik compares it with a password file that is in UTF-8.
+    ``aiohttp.BasicAuth`` uses Latin-1, and Traefik refuses a letter with an
+    accent in that.
+    """
+    if ":" in username:
+        raise ValueError("A username cannot have a colon in it (RFC 7617, section 2)")
+    login = b64encode(f"{username}:{password}".encode()).decode("ascii")
+    return {"Authorization": f"Basic {login}"}
 
 
 class TraefikClient:
@@ -66,11 +79,7 @@ class TraefikClient:
         self._metrics_base = (
             URL(metrics_url.rstrip("/") + "/") if metrics_url else None
         )
-        self._auth = (
-            aiohttp.BasicAuth(username, password or "")
-            if username
-            else None
-        )
+        self._headers = _basic_auth(username, password or "") if username else {}
         self._session = session
         self._owns_session = session is None
         self._timeout = aiohttp.ClientTimeout(total=timeout)
@@ -104,12 +113,11 @@ class TraefikClient:
         try:
             response = await self._session.get(
                 url,
-                headers={"Accept": accept},
-                auth=self._auth,
+                headers={"Accept": accept, **self._headers},
                 timeout=self._timeout,
                 ssl=self._verify_ssl,
             )
-        except asyncio.TimeoutError as err:
+        except TimeoutError as err:
             raise TraefikConnectionError(f"Timeout talking to {url.host}") from err
         except (aiohttp.ClientError, socket.gaierror) as err:
             raise TraefikConnectionError(f"Cannot reach {url.host}: {err}") from err
