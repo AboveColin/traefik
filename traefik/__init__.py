@@ -42,4 +42,4 @@ __all__ = [
     "parse_metrics",
 ]
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
