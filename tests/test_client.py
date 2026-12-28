@@ -9,6 +9,7 @@ trusting Content-Type would report it as a parse bug in Traefik.
 from __future__ import annotations
 
 import asyncio
+from base64 import b64encode
 
 import aiohttp
 import pytest
@@ -271,7 +272,7 @@ class TestAddressHandling:
         client = TraefikClient(api.url, username="u", password="p", session=session)
         await client.get_version()
         header = api.requests[-1].headers.get("Authorization", "")
-        assert aiohttp.BasicAuth.decode(header) == aiohttp.BasicAuth("u", "p")
+        assert header == "Basic " + b64encode(b"u:p").decode()
 
     async def test_no_credentials_send_no_authorization_header(
         self, client: TraefikClient, api: FakeTraefik
@@ -287,7 +288,7 @@ class TestAddressHandling:
         client = TraefikClient(api.url, username="u", session=session)
         await client.get_version()
         header = api.requests[-1].headers.get("Authorization", "")
-        assert aiohttp.BasicAuth.decode(header) == aiohttp.BasicAuth("u", "")
+        assert header == "Basic " + b64encode(b"u:").decode()
 
     async def test_json_is_asked_for_by_the_accept_header(
         self, client: TraefikClient, api: FakeTraefik
